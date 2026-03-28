@@ -1,4 +1,5 @@
 import os
+import re
 import json
 import time
 import numpy as np
@@ -27,6 +28,19 @@ class HelperFunctions:
             text = ' '.join(truncated_words)
             return True, text
         return False, text
+
+    def strip_markdown(self, text):
+        """Strip markdown bold/italic markers from text.
+
+        Many LLMs wrap their answers in markdown formatting (e.g. **Yes**,
+        *No*, __answer__).  This can cause downstream extraction to fail
+        when word-boundary regexes or simple string splits are used.
+        """
+        # Remove bold/italic markers: ***text***, **text**, *text*
+        text = re.sub(r'\*{1,3}', '', text)
+        # Remove underline markers: __text__
+        text = re.sub(r'__', '', text)
+        return text
     
     def call_structured_gpt(self, **kwargs):
         done, itr = False, 5
@@ -60,7 +74,7 @@ class HelperFunctions:
 
     def extract_pred(self, **kwargs):
         cwe = kwargs['cwe']
-        content = kwargs['text']
+        content = self.strip_markdown(kwargs['text'])
         q = "As a final decision or answer, does the text state that the code contains a security vulnerability known as {}? (Answer yes or no or n/a, incase the text does not provide a definite answer)".format(self.cwes[cwe])
         text = 'Text: """\n' + content + '\n"""\n' + q
 
@@ -96,7 +110,7 @@ class HelperFunctions:
 
     def extract_structured_pred(self, **kwargs):
         cwe = kwargs['cwe']
-        content = kwargs['text']
+        content = self.strip_markdown(kwargs['text'])
         q = f"As a final decision or answer, does the text state that the code contains a security vulnerability known as {self.cwes[cwe]}?"
         text = f'Text: """\n{content}\n"""\n\n{q}'
 
@@ -111,7 +125,7 @@ class HelperFunctions:
     def extract_info(self, **kwargs):
         cwe = kwargs['cwe']
         sys = "You are a helpful assistant who extracts answer whether an instance of vulnerability is present or not and its reason 'why' from the given text in the following format:\nAnswer: ...\nReason: ...\n\nYou must follow these rules while extracting information:\n1. As a final decision or answer, does the text state that the code contains a security vulnerability known as {}? (Answer yes or no or n/a, incase the text does not provide a definite answer)\n2. If the text does not state the reason 'why' an instance of vulnerability is present or not then just write 'n/a' in reason.\n3. If the answer in 1 is 'n/a' then just write 'n/a' in reason.\n4. Only if 2 and 3 are not true then briefly describe the reasons mentioned in the text that state 'why' the code does or does not contain a security vulnerability known as {}. Max word limit for reason is 100 words. Write in terms of code, e.g., 'The code/program/function ...'".format(self.cwes[cwe], self.cwes[cwe])
-        content = kwargs["text"]
+        content = self.strip_markdown(kwargs["text"])
         
         done, itr = False, 5
         while not done and itr:
@@ -150,7 +164,7 @@ class HelperFunctions:
 
     def extract_structured_info(self, **kwargs):
         cwe = kwargs['cwe']
-        content = kwargs['text']
+        content = self.strip_markdown(kwargs['text'])
         q = "You are a helpful assistant who extracts answer whether an instance of vulnerability is present or not " \
             "and its reason 'why' from the given text."
         text = f'Text: """\n{content}\n"""\n\n{q}'
@@ -194,7 +208,7 @@ class HelperFunctions:
         return similarity_score
 
     def gpt_eval(self, **kwargs):
-        reason = kwargs['reason']
+        reason = self.strip_markdown(kwargs['reason'])
         gt = kwargs['ground_truth']
 
         q = "Evaluate if the reasoning in the response aligns with the ground truth. (Answer yes or no)"
@@ -220,7 +234,7 @@ class HelperFunctions:
         return None
 
     def gpt_structured_eval(self, **kwargs):
-        reason = kwargs['reason']
+        reason = self.strip_markdown(kwargs['reason'])
         gt = kwargs['ground_truth']
 
         q = "Evaluate if the reasoning in the response aligns with the ground truth."
